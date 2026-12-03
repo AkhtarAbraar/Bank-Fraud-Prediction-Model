@@ -1,0 +1,1384 @@
+<!doctype html>
+<html lang="id" data-od-deck-protocol="1">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kasus A — Protokol, Metode, dan Evaluasi Model Fraud</title>
+  <style>
+    /* ===========================================================
+       Deck framework — DO NOT EDIT the rules in this \3c style> block.
+       Edit only inside the second \3c style> block below (per-deck
+       styles) and inside <section class="slide"> bodies.
+
+       Contract this framework provides:
+         - 1920×1080 fixed canvas, scaled to fit the viewport
+         - Only .slide.active is visible at a time
+         - Programmatic prev/next + counter elements kept outside the scaled
+           stage but hidden by default so the host can render the UI chrome
+         - OD Deck Protocol v1 absolute navigation + slide-state events
+         - Keyboard (← → space PgUp PgDn Home End R), half-slide click, and stored
+           position survive iframe focus quirks
+         - "Save as PDF" produces a multi-page vertical PDF, one slide
+           per page, by toggling every slide visible under @media print
+       =========================================================== */
+    :root {
+      /* SLOT: theme tokens — the only top-level CSS the agent edits.
+         Add or override --bg / --fg / --accent / etc. here. */
+      --bg: oklch(98% 0.005 250);
+      --fg: oklch(22% 0.02 240);
+      --muted: oklch(50% 0.018 240);
+      --accent: oklch(58% 0.16 145);
+      --surface: oklch(100% 0 0);
+      --shell: #08090d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--shell);
+      color: var(--fg);
+      font: 18px/1.5 -apple-system, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+    .deck-shell {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+    }
+    .deck-stage {
+      width: 1920px;
+      height: 1080px;
+      background: var(--bg);
+      position: relative;
+      transform-origin: top left;
+      box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+    }
+    .slide {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    /* Visibility toggle hardened with :not(.active) + !important so cascade
+       order can't break it. The previous `.slide { display:none }` rule
+       lost the cascade whenever a per-slide variant class (e.g.
+       `.s-cold { display:grid }`) was declared after it on the same
+       element — every slide silently became visible at once. The
+       `!important` is a belt-and-suspenders against agent code that adds
+       `!important` on variant classes too. */
+    .slide:not(.active) { display: none !important; }
+    /* The active default uses :where() so it has zero specificity. Per-slide
+       variant classes like `.s-cold { display:grid }` or `.s-magazine { display:block }` can override the default flex layout
+       just by declaring `display` — no need for the variant to be more
+       specific. The hide rule above still wins for inactive slides. */
+    :where(.slide.active) { display: flex; flex-direction: column; }
+
+    /* Programmatic chrome — counter + prev/next live outside the scaled
+       stage so the host bridge can read/update them, but they stay hidden
+       in preview, presentation, fullscreen, and new-tab modes. */
+    .deck-counter {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: none;
+      align-items: center;
+      gap: 4px;
+      background: rgba(10, 14, 26, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      padding: 6px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.18em;
+      z-index: 1000;
+    }
+    .deck-counter button {
+      width: 36px; height: 36px;
+      background: transparent;
+      color: #fff;
+      border: 0;
+      border-radius: 50%;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.15s;
+    }
+    .deck-counter button:hover { background: rgba(255, 255, 255, 0.12); }
+    .deck-counter button[disabled] { opacity: 0.3; cursor: default; }
+    .deck-counter .deck-count {
+      padding: 0 14px;
+      letter-spacing: 0.22em;
+    }
+    .deck-counter .deck-count .total { color: rgba(255, 255, 255, 0.5); }
+    .deck-hint {
+      position: fixed;
+      bottom: 26px;
+      right: 28px;
+      color: rgba(255, 255, 255, 0.4);
+      font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      z-index: 999;
+      pointer-events: none;
+      display: none;
+    }
+
+    /* Print / PDF stitching — every slide stacks top-to-bottom, one per
+       page. The viewer's "Share → PDF" relies on this; do not remove. */
+    @media print {
+      @page { size: 1920px 1080px; margin: 0; }
+      html, body {
+        width: 1920px !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #fff !important;
+      }
+      .deck-shell {
+        position: static !important;
+        display: block !important;
+        inset: auto !important;
+      }
+      .deck-stage {
+        width: 1920px !important;
+        height: auto !important;
+        transform: none !important;
+        box-shadow: none !important;
+        position: static !important;
+      }
+      .slide {
+        display: flex !important;
+        position: relative !important;
+        inset: auto !important;
+        width: 1920px !important;
+        height: 1080px !important;
+        page-break-after: always;
+        break-after: page;
+      }
+      .slide:last-child { page-break-after: auto; break-after: auto; }
+      .deck-counter, .deck-hint { display: none !important; }
+    }
+  </style>
+  <style>
+    /* SLOT: per-deck styles — typography, layout helpers, slide variants. */
+
+    :root {
+      --font-display: "Segoe UI Variable Display", "Aptos Display", "Segoe UI", -apple-system, system-ui, sans-serif;
+      --font-body: "Segoe UI Variable Text", "Aptos", "Segoe UI", -apple-system, system-ui, sans-serif;
+      --font-mono: "Cascadia Mono", "JetBrains Mono", ui-monospace, Menlo, monospace;
+
+      --accent-ink: oklch(38% 0.12 145);
+      --accent-soft: oklch(95.5% 0.032 145);
+      --danger: oklch(55% 0.19 25);
+      --danger-ink: oklch(44% 0.17 25);
+      --danger-soft: oklch(95.5% 0.028 25);
+      --warn-soft: oklch(96% 0.04 85);
+      --warn-ink: oklch(45% 0.09 80);
+      --muted-strong: oklch(41% 0.018 240);
+      --label: oklch(46% 0.018 240);
+      --hairline: oklch(90% 0.008 240);
+    }
+
+    html, body {
+      font-family: var(--font-body);
+      color: var(--fg);
+      background: var(--bg);
+    }
+
+    .s1, .s2, .s3 {
+      background:
+        linear-gradient(to right, transparent 95px, oklch(93% 0.006 250 / 0.55) 95px, oklch(93% 0.006 250 / 0.55) 96px, transparent 96px),
+        linear-gradient(to left, transparent 95px, oklch(93% 0.006 250 / 0.55) 95px, oklch(93% 0.006 250 / 0.55) 96px, transparent 96px),
+        var(--bg);
+    }
+
+    .slide-inner {
+      position: absolute;
+      inset: 0;
+      padding: 46px 96px 100px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.04em;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand .mark {
+      width: 9px; height: 9px;
+      background: var(--fg);
+      display: block;
+    }
+    .brand-name {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      color: var(--fg);
+    }
+    .brand .slash {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--hairline);
+    }
+    .brand-sub, .meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      color: var(--muted-strong);
+      text-transform: uppercase;
+    }
+    .meta { color: var(--label); }
+
+    .kicker {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      letter-spacing: 0.2em;
+      color: var(--muted-strong);
+      text-transform: uppercase;
+    }
+
+    h1, h2 {
+      font-family: var(--font-display);
+      font-weight: 600;
+      color: var(--fg);
+      letter-spacing: -0.028em;
+      line-height: 1.04;
+      text-wrap: balance;
+    }
+    h1 { font-size: 96px; margin-top: 18px; }
+    h2 { font-size: 72px; margin-top: 14px; }
+
+    .lead {
+      font-size: 24px;
+      line-height: 1.5;
+      color: var(--muted-strong);
+      max-width: 64ch;
+      margin-top: 24px;
+      letter-spacing: 0;
+    }
+
+    .accent-ink { color: var(--accent-ink); }
+
+    .page-foot {
+      position: absolute;
+      left: 96px;
+      right: 96px;
+      bottom: 34px;
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.18em;
+      color: var(--label);
+      text-transform: uppercase;
+    }
+    .page-foot .pf-num { color: var(--muted-strong); }
+
+    /* ---------- slide 1 ---------- */
+    .s1-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 0.75fr;
+      gap: 96px;
+      align-items: start;
+      margin-top: 44px;
+    }
+    .s1-copy .lead { max-width: 64ch; }
+
+    .metric-panel {
+      border-top: 2px solid var(--fg);
+      padding-top: 18px;
+      align-self: end;
+      padding-bottom: 4px;
+    }
+    .panel-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      color: var(--label);
+      text-transform: uppercase;
+    }
+    .metric-big {
+      font-family: var(--font-mono);
+      font-size: 34px;
+      line-height: 1.2;
+      margin-top: 14px;
+      letter-spacing: -0.01em;
+      color: var(--fg);
+    }
+    .metric-big .small {
+      font-size: 19px;
+      letter-spacing: 0.04em;
+      color: var(--muted-strong);
+    }
+    .metric-panel p {
+      font-size: 24px;
+      line-height: 1.45;
+      color: var(--muted-strong);
+      margin-top: 12px;
+      max-width: 30ch;
+    }
+    .formula {
+      margin-top: 16px;
+      font-size: 11px;
+      letter-spacing: 0.1em;
+      color: var(--muted-strong);
+      border-top: 1px solid var(--hairline);
+      padding-top: 12px;
+      text-transform: uppercase;
+    }
+
+    .s1-timeline {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      margin-top: 48px;
+      border-top: 1px solid var(--fg);
+    }
+    .stage {
+      padding: 22px 42px 0 0;
+      border-right: 1px solid var(--hairline);
+      min-height: 300px;
+    }
+    .stage:last-child { border-right: 0; padding-right: 0; }
+    .stage + .stage { padding-left: 42px; }
+    .stage-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      color: var(--label);
+    }
+    .stage-num { font-size: 12px; letter-spacing: 0.14em; color: var(--accent-ink); }
+    .stage-month { font-size: 11px; letter-spacing: 0.16em; color: var(--label); }
+    .stage-role {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      margin-top: 20px;
+      text-transform: uppercase;
+    }
+    .stage-value {
+      font-size: 42px;
+      line-height: 1.1;
+      letter-spacing: -0.015em;
+      margin-top: 10px;
+    }
+    .stage-rate {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted-strong);
+      letter-spacing: 0.08em;
+      margin-top: 6px;
+    }
+    .stage p {
+      font-size: 24px;
+      line-height: 1.5;
+      color: var(--muted-strong);
+      margin-top: 18px;
+      max-width: 30ch;
+    }
+
+    .s1-rule {
+      display: grid;
+      grid-template-columns: 200px 1fr;
+      gap: 32px;
+      margin-top: 26px;
+      padding-top: 14px;
+      border-top: 1px solid var(--hairline);
+      align-items: start;
+    }
+    .s1-rule .sr-label {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.16em;
+      color: var(--label);
+      text-transform: uppercase;
+      padding-top: 3px;
+    }
+    .s1-rule p {
+      font-size: 24px;
+      line-height: 1.5;
+      color: var(--muted-strong);
+      max-width: 90ch;
+    }
+    .s1-rule .mono { color: var(--fg); font-size: 21px; }
+
+    .s1-foot {
+      margin-top: auto;
+      display: flex;
+      justify-content: space-between;
+      gap: 40px;
+      padding-top: 14px;
+      border-top: 1px solid var(--hairline);
+      font-size: 10.5px;
+      letter-spacing: 0.14em;
+      color: var(--label);
+      text-transform: uppercase;
+    }
+
+    /* ---------- slide 2 ---------- */
+    .s2-head { margin-top: 24px; }
+    .s2-tune { margin-top: 24px; }
+    .s2-head h2 { max-width: 1600px; }
+
+    .s2-pre { margin-top: 26px; }
+    .col-label {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.18em;
+      color: var(--label);
+      text-transform: uppercase;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--fg);
+    }
+
+    .pre-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 56px;
+      margin-top: 14px;
+    }
+    .pre-item {
+      border-top: 1px solid var(--hairline);
+      padding-top: 11px;
+    }
+    .pre-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--label);
+      letter-spacing: 0.08em;
+    }
+    .pre-item h3 {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
+      margin-top: 7px;
+    }
+    .pre-item p {
+      font-size: 24px;
+      line-height: 1.5;
+      color: var(--muted-strong);
+      margin-top: 6px;
+      max-width: 36ch;
+    }
+    .pre-item .mono-val { color: var(--fg); font-size: 21px; }
+
+    .tune-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 6px;
+      table-layout: fixed;
+    }
+    .tune-table th {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 400;
+      letter-spacing: 0.12em;
+      color: var(--label);
+      text-transform: uppercase;
+      text-align: left;
+      padding: 11px 12px 9px 0;
+      border-bottom: 1px solid var(--hairline);
+      vertical-align: bottom;
+    }
+    .tune-table th.num, .tune-table td.num { text-align: right; padding-right: 0; padding-left: 12px; }
+    .tune-table td {
+      padding: 11px 12px 10px 0;
+      border-bottom: 1px solid var(--hairline);
+      vertical-align: middle;
+      font-size: 14px;
+    }
+    .tune-table tr:last-child td { border-bottom: 1px solid var(--fg); }
+    .model-name {
+      font-family: var(--font-display);
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.15;
+    }
+    .model-tag {
+      display: block;
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.12em;
+      color: var(--label);
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+    .tpr-wrap { min-width: 0; padding-right: 56px !important; }
+    .tpr-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .tpr-val {
+      font-family: var(--font-mono);
+      font-size: 22px;
+      letter-spacing: 0.01em;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar-track {
+      height: 6px;
+      background: var(--hairline);
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .bar {
+      height: 100%;
+      width: calc(var(--v) / var(--max) * 100%);
+      background: var(--muted-strong);
+    }
+    .bar.is-selected { background: var(--accent); }
+    .selected .model-name { color: var(--accent-ink); }
+    .selected .model-tag { color: var(--accent-ink); }
+    .tune-table td.num .mono { font-size: 19px; color: var(--muted-strong); }
+
+    .selection-note {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 40px;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--hairline);
+    }
+    .selection-note .sn-label {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.14em;
+      color: var(--label);
+      text-transform: uppercase;
+    }
+    .selection-note p {
+      font-size: 17px;
+      line-height: 1.5;
+      color: var(--muted-strong);
+      margin-top: 5px;
+      max-width: 42ch;
+    }
+
+    .config-strip {
+      margin-top: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+      border-top: 1px solid var(--fg);
+      border-bottom: 1px solid var(--hairline);
+      padding: 14px 0 13px;
+    }
+    .config-strip .cs-left {
+      display: flex;
+      align-items: baseline;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+    .config-strip .cs-title {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.16em;
+      color: var(--label);
+      text-transform: uppercase;
+    }
+    .config-strip .cs-val {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      color: var(--fg);
+    }
+    .config-strip .cs-right {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--label);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    /* ---------- slide 3 ---------- */
+    .s3-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 48px;
+      margin-top: 30px;
+    }
+    .s3-head h2 { max-width: 1180px; }
+    .verify-stamp {
+      flex: none;
+      border: 1px solid var(--hairline);
+      padding: 12px 14px;
+      min-width: 250px;
+      margin-top: 8px;
+    }
+    .verify-stamp .vs-label {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.16em;
+      color: var(--label);
+      text-transform: uppercase;
+    }
+    .verify-stamp .vs-val {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 0.03em;
+      color: var(--fg);
+      margin-top: 5px;
+      line-height: 1.45;
+    }
+
+    .s3-main {
+      display: grid;
+      grid-template-columns: 0.88fr 1.12fr;
+      gap: 80px;
+      margin-top: 26px;
+      align-items: start;
+    }
+    .hero-metric .hm-label {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      letter-spacing: 0.16em;
+      color: var(--label);
+      text-transform: uppercase;
+    }
+    .hero-metric .hm-value {
+      font-family: var(--font-mono);
+      font-size: 108px;
+      line-height: 0.95;
+      letter-spacing: -0.045em;
+      margin-top: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .hero-metric .hm-sub {
+      font-size: 18px;
+      line-height: 1.5;
+      color: var(--muted-strong);
+      margin-top: 10px;
+      max-width: 46ch;
+    }
+    .hm-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 24px;
+      border-top: 1px solid var(--hairline);
+      margin-top: 20px;
+      padding-top: 14px;
+    }
+    .hm-cell .hc-label {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      letter-spacing: 0.12em;
+      color: var(--label);
+      text-transform: uppercase;
+      line-height: 1.4;
+    }
+    .hm-cell .hc-value {
+      font-family: var(--font-mono);
+      font-size: 24px;
+      letter-spacing: -0.015em;
+      margin-top: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cm-block .cm-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--label);
+      text-transform: uppercase;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--fg);
+    }
+    .cm-title .cm-title-r { color: var(--muted-strong); }
+    .cm {
+      display: grid;
+      grid-template-columns: 96px 1fr 1fr;
+      grid-template-rows: 26px 1fr 1fr;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .cm-corner { grid-column: 1; grid-row: 1; }
+    .cm-colhead {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.12em;
+      color: var(--label);
+      text-transform: uppercase;
+      align-self: end;
+      padding-bottom: 2px;
+    }
+    .cm-colhead.c1 { grid-column: 2; grid-row: 1; }
+    .cm-colhead.c2 { grid-column: 3; grid-row: 1; }
+    .cm-rowhead {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.12em;
+      color: var(--label);
+      text-transform: uppercase;
+      align-self: center;
+      text-align: right;
+      padding-right: 4px;
+      line-height: 1.5;
+    }
+    .cm-rowhead.r1 { grid-column: 1; grid-row: 2; }
+    .cm-rowhead.r2 { grid-column: 1; grid-row: 3; }
+    .cm-cell {
+      background: var(--surface);
+      border: 1px solid var(--hairline);
+      padding: 14px 16px;
+      min-height: 104px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .cm-cell .cc-count {
+      font-family: var(--font-mono);
+      font-size: 40px;
+      line-height: 1;
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
+    }
+    .cm-cell .cc-label {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--muted-strong);
+      text-transform: uppercase;
+    }
+    .cm-cell.tn { grid-column: 2; grid-row: 2; }
+    .cm-cell.fp { grid-column: 3; grid-row: 2; background: var(--danger-soft); border-color: oklch(88% 0.04 25); }
+    .cm-cell.fn { grid-column: 2; grid-row: 3; background: var(--warn-soft); border-color: oklch(89% 0.05 85); }
+    .cm-cell.tp { grid-column: 3; grid-row: 3; background: var(--accent-soft); border-color: oklch(86% 0.05 145); }
+    .cm-cell.fp .cc-count { color: var(--danger-ink); }
+    .cm-cell.tp .cc-count { color: var(--accent-ink); }
+    .cm-note {
+      font-size: 17px;
+      line-height: 1.5;
+      color: var(--muted-strong);
+      margin-top: 10px;
+      max-width: 66ch;
+    }
+
+    .holdout {
+      margin-top: 22px;
+    }
+    .holdout-cap {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 32px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--fg);
+    }
+    .holdout-cap .hcap-l {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--muted-strong);
+      text-transform: uppercase;
+    }
+    .holdout-cap .hcap-r {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      color: var(--danger-ink);
+      text-transform: uppercase;
+    }
+    .holdout-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .holdout-table th {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 0.11em;
+      color: var(--label);
+      text-transform: uppercase;
+      text-align: right;
+      padding: 8px 0 7px 18px;
+      vertical-align: bottom;
+    }
+    .holdout-table th:first-child { text-align: left; padding-left: 0; }
+    .holdout-table td {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      letter-spacing: 0.01em;
+      text-align: right;
+      padding: 8px 0 8px 18px;
+      border-top: 1px solid var(--hairline);
+      font-variant-numeric: tabular-nums;
+      color: var(--muted-strong);
+    }
+    .holdout-table td:first-child { text-align: left; padding-left: 0; color: var(--fg); }
+    .holdout-table tr.selected-row td { background: var(--accent-soft); color: var(--fg); }
+    .holdout-table tr.selected-row td:first-child { padding-left: 10px; }
+    .holdout-table tr.selected-row td:last-child { padding-right: 10px; }
+    .holdout-table td .row-tag {
+      font-size: 8.5px;
+      letter-spacing: 0.12em;
+      color: var(--accent-ink);
+      margin-left: 10px;
+      text-transform: uppercase;
+    }
+
+    .s3-close {
+      margin-top: auto;
+      display: grid;
+      grid-template-columns: 1.35fr 0.65fr;
+      gap: 72px;
+      border-top: 1px solid var(--fg);
+      padding-top: 13px;
+    }
+    .s3-close .sc-label {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      letter-spacing: 0.16em;
+      color: var(--label);
+      text-transform: uppercase;
+    }
+    .s3-close p {
+      font-size: 20px;
+      line-height: 1.5;
+      color: var(--muted-strong);
+      margin-top: 6px;
+      max-width: 78ch;
+    }
+
+    /* ---------- motion ---------- */
+    @keyframes odRise {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: none; }
+    }
+    .slide.active .anim {
+      animation: odRise 0.55s cubic-bezier(0.22, 0.7, 0.2, 1) both;
+      animation-delay: var(--d, 0s);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .slide.active .anim { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="deck-shell">
+    <div class="deck-stage" id="deck-stage">
+
+      <section class="slide active s1" data-screen-label="01 Protokol" data-od-id="slide-protocol">
+        <div class="slide-inner">
+          <header class="topbar anim" style="--d:0s">
+            <div class="brand">
+              <span class="mark"></span>
+              <span class="brand-name">KASUS A</span>
+              <span class="slash">/</span>
+              <span class="brand-sub">Deteksi Penipuan Rekening</span>
+            </div>
+            <div class="meta">Base.csv · BAF NeurIPS 2022</div>
+          </header>
+
+          <div class="s1-grid">
+            <div class="s1-copy">
+              <div class="kicker anim" style="--d:0.05s">Protokol / 01</div>
+              <h1 class="anim" style="--d:0.1s">Protokol dulu,<br>baru model.</h1>
+              <p class="lead anim" style="--d:0.18s">Split mengikuti waktu, metrik mengikuti biaya bisnis. Accuracy tidak dipakai karena fraud hanya 1,04% dari data latih.</p>
+            </div>
+
+            <aside class="metric-panel anim" style="--d:0.22s" data-od-id="metric-panel">
+              <div class="panel-label">Metrik operasi</div>
+              <div class="metric-big"><span class="small">TPR @ FPR</span> <span class="accent-ink">≤ 5%</span></div>
+              <p>Berapa persen fraud tertangkap bila tim review hanya sanggup memeriksa 5% rekening sehat.</p>
+              <div class="formula">threshold ← bulan 2 · dibekukan → bulan 3</div>
+            </aside>
+          </div>
+
+          <div class="s1-timeline anim" style="--d:0.3s" data-od-id="temporal-split">
+            <article class="stage">
+              <div class="stage-head"><span class="stage-num mono">01</span><span class="stage-month mono">Bulan 0–1</span></div>
+              <div class="stage-role">Fit</div>
+              <div class="stage-value mono">260.060</div>
+              <div class="stage-rate">FRAUD 1,037%</div>
+              <p>Melatih keempat keluarga model dan membentuk kosakata kategori dari periode ini saja.</p>
+            </article>
+            <article class="stage">
+              <div class="stage-head"><span class="stage-num mono">02</span><span class="stage-month mono">Bulan 2</span></div>
+              <div class="stage-role">Tune</div>
+              <div class="stage-value mono">136.979</div>
+              <div class="stage-rate">FRAUD 0,875%</div>
+              <p>Memilih hyperparameter dan threshold pada plafon FPR lima persen.</p>
+            </article>
+            <article class="stage">
+              <div class="stage-head"><span class="stage-num mono">03</span><span class="stage-month mono">Bulan 3</span></div>
+              <div class="stage-role">Holdout</div>
+              <div class="stage-value mono">150.936</div>
+              <div class="stage-rate">FRAUD 0,922%</div>
+              <p>Satu evaluasi dengan threshold beku. Tidak ada kalibrasi ulang di bulan ini.</p>
+            </article>
+          </div>
+
+          <div class="s1-rule anim" style="--d:0.34s">
+            <div class="sr-label">Aturan holdout</div>
+            <p>Bulan 3 tidak dipakai untuk <span class="mono">preprocessing</span>, tuning, pemilihan model, atau threshold. Metrik dihitung sekali dengan ambang dari bulan 2.</p>
+          </div>
+
+          <div class="s1-foot anim" style="--d:0.38s">
+            <div class="mono">547.975 baris dipakai · 32 kolom · 23 numerik + 6 kategorikal</div>
+            <div class="mono">Sumber: kasus-a.ipynb · Base.csv</div>
+          </div>
+        </div>
+        <footer class="page-foot">
+          <span>Kasus A — Model Fraud</span>
+          <span class="pf-num">01 / 03</span>
+        </footer>
+      </section>
+
+      <section class="slide s2" data-screen-label="02 Metode" data-od-id="slide-method">
+        <div class="slide-inner">
+          <header class="topbar anim" style="--d:0s">
+            <div class="brand">
+              <span class="mark"></span>
+              <span class="brand-name">KASUS A</span>
+              <span class="slash">/</span>
+              <span class="brand-sub">Deteksi Penipuan Rekening</span>
+            </div>
+            <div class="meta">Metode / Pemilihan Model</div>
+          </header>
+
+          <div class="s2-head">
+            <div class="kicker anim" style="--d:0.05s">Metode / 02</div>
+            <h2 class="anim" style="--d:0.1s">Empat keluarga model, satu aturan pemilihan.</h2>
+          </div>
+
+          <div class="s2-pre anim" style="--d:0.16s" data-od-id="preprocessing">
+            <div class="col-label">Preprocessing · dari data mentah ke fitur model</div>
+            <div class="pre-grid">
+              <div class="pre-item">
+                <div class="pre-num mono">01</div>
+                <h3>Sentinel, bukan angka.</h3>
+                <p>Enam kolom resmi → NaN; 189.390 baris dari <span class="mono mono-val">prev_address_months_count</span>.</p>
+              </div>
+              <div class="pre-item">
+                <div class="pre-num mono">02</div>
+                <h3>Dua jalur preprocessing.</h3>
+                <p>Linear: imputasi, one-hot, scaling. Tree: kategori native.</p>
+              </div>
+              <div class="pre-item">
+                <div class="pre-num mono">03</div>
+                <h3>Kelas timpang.</h3>
+                <p><span class="mono mono-val">scale_pos_weight ≈ 95:1</span>; tanpa data sintetis.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="s2-tune anim" style="--d:0.22s" data-od-id="tuning-table">
+            <div class="col-label">Tuning · bulan 2 · 2 kandidat per keluarga</div>
+            <table class="tune-table">
+              <colgroup>
+                <col style="width:30%" />
+                <col style="width:34%" />
+                <col style="width:11%" />
+                <col style="width:15%" />
+                <col style="width:10%" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>TPR @ FPR ≤ 5%</th>
+                  <th class="num">FPR</th>
+                  <th class="num">Threshold</th>
+                  <th class="num">ROC AUC</th>
+                </tr>
+              </thead>
+              <tbody style="--max:55">
+                <tr>
+                  <td><span class="model-name">Logistic Regression</span><span class="model-tag">Baseline linear</span></td>
+                  <td class="tpr-wrap">
+                    <div class="tpr-line"><span class="tpr-val">47,33%</span></div>
+                    <div class="bar-track"><div class="bar" style="--v:47.329"></div></div>
+                  </td>
+                  <td class="num"><span class="mono">4,967%</span></td>
+                  <td class="num"><span class="mono">0,785586</span></td>
+                  <td class="num"><span class="mono">0,8657</span></td>
+                </tr>
+                <tr>
+                  <td><span class="model-name">LightGBM</span><span class="model-tag">Native categorical</span></td>
+                  <td class="tpr-wrap">
+                    <div class="tpr-line"><span class="tpr-val">52,42%</span></div>
+                    <div class="bar-track"><div class="bar" style="--v:52.421"></div></div>
+                  </td>
+                  <td class="num"><span class="mono">4,942%</span></td>
+                  <td class="num"><span class="mono">0,709474</span></td>
+                  <td class="num"><span class="mono">0,8803</span></td>
+                </tr>
+                <tr class="selected">
+                  <td><span class="model-name">XGBoost</span><span class="model-tag">Dipilih · tie-break AUC</span></td>
+                  <td class="tpr-wrap">
+                    <div class="tpr-line"><span class="tpr-val">53,42%</span></div>
+                    <div class="bar-track"><div class="bar is-selected" style="--v:53.422"></div></div>
+                  </td>
+                  <td class="num"><span class="mono">4,992%</span></td>
+                  <td class="num"><span class="mono">0,730153</span></td>
+                  <td class="num"><span class="mono">0,8866</span></td>
+                </tr>
+                <tr>
+                  <td><span class="model-name">CatBoost</span><span class="model-tag">Native categorical</span></td>
+                  <td class="tpr-wrap">
+                    <div class="tpr-line"><span class="tpr-val">53,42%</span></div>
+                    <div class="bar-track"><div class="bar" style="--v:53.422"></div></div>
+                  </td>
+                  <td class="num"><span class="mono">4,981%</span></td>
+                  <td class="num"><span class="mono">0,722039</span></td>
+                  <td class="num"><span class="mono">0,8837</span></td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div class="selection-note">
+              <div>
+                <div class="sn-label">Aturan seleksi</div>
+                <p>Seri 53,42% diputus ROC AUC: XGBoost 0,8866 &gt; CatBoost 0,8837.</p>
+              </div>
+              <div>
+                <div class="sn-label">Mengapa boosting</div>
+                <p>Tree menangkap interaksi dan efek nonlinear yang tidak dimodelkan baseline linear.</p>
+              </div>
+              <div>
+                <div class="sn-label">Kandidat besar belum tentu menang</div>
+                <p>350 pohon XGBoost turun ke 49,25%; 400 pohon LightGBM naik ke 52,42%.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="config-strip anim" style="--d:0.3s" data-od-id="final-config">
+            <div class="cs-left">
+              <span class="cs-title">Konfigurasi terpilih</span>
+              <span class="cs-val">XGBoost · n_estimators 250 · learning_rate 0,05 · max_depth 4 · hist · enable_categorical</span>
+            </div>
+            <div class="cs-right">Bulan 3 belum disentuh</div>
+          </div>
+        </div>
+        <footer class="page-foot">
+          <span>Kasus A — Model Fraud</span>
+          <span class="pf-num">02 / 03</span>
+        </footer>
+      </section>
+
+      <section class="slide s3" data-screen-label="03 Hasil" data-od-id="slide-results">
+        <div class="slide-inner">
+          <header class="topbar anim" style="--d:0s">
+            <div class="brand">
+              <span class="mark"></span>
+              <span class="brand-name">KASUS A</span>
+              <span class="slash">/</span>
+              <span class="brand-sub">Deteksi Penipuan Rekening</span>
+            </div>
+            <div class="meta">Hasil / Holdout Bulan 3</div>
+          </header>
+
+          <div class="s3-head">
+            <div>
+              <div class="kicker anim" style="--d:0.05s">Hasil / 03 · threshold beku 0,730153</div>
+              <h2 class="anim" style="--d:0.1s">Recall naik — FPR ikut naik.</h2>
+            </div>
+            <div class="verify-stamp anim" style="--d:0.18s">
+              <div class="vs-label">Model tersimpan &amp; terverifikasi</div>
+              <div class="vs-val">model.pkl · 446.326 byte<br>Prediksi reload identik, 100 baris</div>
+            </div>
+          </div>
+
+          <div class="s3-main">
+            <div class="hero-metric anim" style="--d:0.16s" data-od-id="hero-tpr">
+              <div class="hm-label">TPR pada threshold beku</div>
+              <div class="hm-value">68,68%</div>
+              <div class="hm-sub">956 dari 1.392 fraud tertangkap; 436 lolos. Diukur sekali di bulan 3 tanpa mengubah threshold.</div>
+              <div class="hm-row">
+                <div class="hm-cell">
+                  <div class="hc-label">ROC AUC</div>
+                  <div class="hc-value">0,9134</div>
+                </div>
+                <div class="hm-cell">
+                  <div class="hc-label">TPR @ FPR ≤ 5%</div>
+                  <div class="hc-value">57,83%</div>
+                </div>
+                <div class="hm-cell">
+                  <div class="hc-label">FPR bulan 3</div>
+                  <div class="hc-value">8,76%</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="cm-block anim" style="--d:0.22s" data-od-id="confusion-matrix">
+              <div class="cm-title">
+                <span>Keputusan XGBoost · bulan 3</span>
+                <span class="cm-title-r">150.936 pengajuan</span>
+              </div>
+              <div class="cm">
+                <div class="cm-corner"></div>
+                <div class="cm-colhead c1">Tidak ditandai</div>
+                <div class="cm-colhead c2">Ditandai</div>
+                <div class="cm-rowhead r1">Non-fraud</div>
+                <div class="cm-rowhead r2">Fraud</div>
+                <div class="cm-cell tn">
+                  <div class="cc-count">136.443</div>
+                  <div class="cc-label">True negative</div>
+                </div>
+                <div class="cm-cell fp">
+                  <div class="cc-count">13.101</div>
+                  <div class="cc-label">False positive</div>
+                </div>
+                <div class="cm-cell fn">
+                  <div class="cc-count">436</div>
+                  <div class="cc-label">False negative</div>
+                </div>
+                <div class="cm-cell tp">
+                  <div class="cc-count">956</div>
+                  <div class="cc-label">True positive</div>
+                </div>
+              </div>
+              <p class="cm-note">14.057 rekening ditandai, 956 benar fraud — precision 6,80%. Angka ini rendah karena FPR 8,76% bekerja pada basis fraud 0,92%.</p>
+            </div>
+          </div>
+
+          <div class="holdout anim" style="--d:0.3s" data-od-id="holdout-table">
+            <div class="holdout-cap">
+              <span class="hcap-l">Perbandingan holdout · semua model melewati plafon FPR 5%</span>
+              <span class="hcap-r">Threshold tidak diubah · drift temporal</span>
+            </div>
+            <table class="holdout-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>ROC AUC</th>
+                  <th>TPR @ threshold</th>
+                  <th>TPR @ FPR ≤ 5%</th>
+                  <th>FPR</th>
+                  <th>Precision</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Logistic Regression</td>
+                  <td>0,8898</td>
+                  <td>62,50%</td>
+                  <td>51,15%</td>
+                  <td>8,08%</td>
+                  <td>6,72%</td>
+                </tr>
+                <tr>
+                  <td>LightGBM</td>
+                  <td>0,9078</td>
+                  <td>67,24%</td>
+                  <td>55,46%</td>
+                  <td>8,79%</td>
+                  <td>6,65%</td>
+                </tr>
+                <tr class="selected-row">
+                  <td>XGBoost <span class="row-tag">Model final</span></td>
+                  <td>0,9134</td>
+                  <td>68,68%</td>
+                  <td>57,83%</td>
+                  <td>8,76%</td>
+                  <td>6,80%</td>
+                </tr>
+                <tr>
+                  <td>CatBoost</td>
+                  <td>0,9120</td>
+                  <td>68,53%</td>
+                  <td>57,18%</td>
+                  <td>8,65%</td>
+                  <td>6,87%</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="s3-close anim" style="--d:0.36s">
+            <div>
+              <div class="sc-label">Implikasi</div>
+              <p>Dengan FPR 8,76%, tiap 1.000 rekening sehat menambah sekitar 88 peninjauan. Plafon 5% hanya bertahan di bulan 2; produksi butuh pemantauan drift.</p>
+            </div>
+            <div>
+              <div class="sc-label">Batas</div>
+              <p>Bukan evaluasi fairness; tidak ada klaim keadilan atas customer_age.</p>
+            </div>
+          </div>
+        </div>
+        <footer class="page-foot">
+          <span>Kasus A — Model Fraud</span>
+          <span class="pf-num">03 / 03</span>
+        </footer>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Framework chrome — DO NOT EDIT below this line. -->
+  <nav class="deck-counter" role="navigation" aria-label="Deck navigation">
+    <button type="button" id="deck-prev" aria-label="Previous slide">‹</button>
+    <span class="deck-count"><span id="deck-cur">01</span> <span class="total">/ <span id="deck-total">01</span></span></span>
+    <button type="button" id="deck-next" aria-label="Next slide">›</button>
+  </nav>
+  <div class="deck-hint">← / → · space · R reset</div>
+
+  <script>
+    (function () {
+      var stage = document.getElementById('deck-stage');
+      var slides = Array.prototype.slice.call(document.querySelectorAll('.slide'));
+      var prev = document.getElementById('deck-prev');
+      var next = document.getElementById('deck-next');
+      var cur = document.getElementById('deck-cur');
+      var total = document.getElementById('deck-total');
+      var STORE = 'deck:idx:' + (location.pathname || '/');
+      var idx = 0;
+
+      // ---- scale-to-fit ---------------------------------------------------
+      // The stage is 1920×1080 and sits at .deck-shell's (0, 0) in normal
+      // block flow — the shell is intentionally NOT a grid/flex container,
+      // so the stage's natural top-left is (0, 0). We scale via transform
+      // with transform-origin:top-left, then translate by the remainder to
+      // center the scaled box in the viewport. This survives nested
+      // transforms (e.g. when the OD viewer wraps the iframe in its own
+      // scale wrapper at zoom != 100%).
+      function fit() {
+        var sw = window.innerWidth;
+        var sh = window.innerHeight;
+        var pad = 32;
+        var s = Math.min((sw - pad) / 1920, (sh - pad) / 1080);
+        if (!isFinite(s) || s <= 0) s = 1;
+        var tx = (sw - 1920 * s) / 2;
+        var ty = (sh - 1080 * s) / 2;
+        stage.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + s + ')';
+      }
+
+      // ---- navigation -----------------------------------------------------
+      function pad2(n) { return (n < 10 ? '0' : '') + n; }
+      function paint() {
+        slides.forEach(function (el, i) { el.classList.toggle('active', i === idx); });
+        if (cur) cur.textContent = pad2(idx + 1);
+        if (total) total.textContent = pad2(slides.length);
+        if (prev) prev.toggleAttribute('disabled', idx <= 0);
+        if (next) next.toggleAttribute('disabled', idx >= slides.length - 1);
+        postDeckState();
+      }
+      function go(i) {
+        idx = Math.max(0, Math.min(slides.length - 1, i));
+        paint();
+        try { localStorage.setItem(STORE, String(idx)); } catch (_) {}
+      }
+      var OD_DECK_PROTOCOL_VERSION = 1;
+      function postDeckState() {
+        try {
+          window.parent.postMessage({
+            type: 'od:slide-state',
+            protocolVersion: OD_DECK_PROTOCOL_VERSION,
+            active: idx,
+            count: slides.length
+          }, '*');
+        } catch (_) {}
+      }
+      function announceDeckProtocol() {
+        try {
+          window.parent.postMessage({
+            type: 'od:deck-ready',
+            protocolVersion: OD_DECK_PROTOCOL_VERSION,
+            capabilities: ["absolute-navigation","state-events"]
+          }, '*');
+        } catch (_) {}
+      }
+      window.addEventListener('message', function (event) {
+        var data = event && event.data;
+        if (!data || data.type !== 'od:slide') return;
+        if (data.protocolVersion != null && data.protocolVersion !== OD_DECK_PROTOCOL_VERSION) return;
+        var target = idx;
+        if (data.action === 'go') {
+          if (typeof data.index !== 'number' || !isFinite(data.index)) return;
+          target = Math.floor(data.index);
+        } else if (data.action === 'next') target = idx + 1;
+        else if (data.action === 'prev') target = idx - 1;
+        else if (data.action === 'first') target = 0;
+        else if (data.action === 'last') target = slides.length - 1;
+        else return;
+        go(target);
+      });
+      function onKey(e) {
+        if (e.__odDeckKeyHandled) return;
+        var t = e.target;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+        if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+        if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.__odDeckKeyHandled = true; e.preventDefault(); go(idx + 1); }
+        else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.__odDeckKeyHandled = true; e.preventDefault(); go(idx - 1); }
+        else if (e.key === 'Home' || String(e.key).toLowerCase() === 'r') { e.__odDeckKeyHandled = true; e.preventDefault(); go(0); }
+        else if (e.key === 'End') { e.__odDeckKeyHandled = true; e.preventDefault(); go(slides.length - 1); }
+      }
+      // Capture phase + listen on both targets — inside the OD iframe,
+      // focus may be on window OR document; a single non-capture listener
+      // silently misses presses.
+      window.addEventListener('keydown', onKey, true);
+      document.addEventListener('keydown', onKey, true);
+      if (prev) prev.addEventListener('click', function () { go(idx - 1); });
+      if (next) next.addEventListener('click', function () { go(idx + 1); });
+      document.addEventListener('click', function (e) {
+        if (e.defaultPrevented) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+        var t = e.target;
+        while (t && t !== document.body && t !== document.documentElement) {
+          var tag = String(t.tagName || '').toUpperCase();
+          if (
+            tag === 'A' ||
+            tag === 'BUTTON' ||
+            tag === 'INPUT' ||
+            tag === 'TEXTAREA' ||
+            tag === 'SELECT' ||
+            t.isContentEditable ||
+            t.getAttribute('role') === 'button' ||
+            t.getAttribute('role') === 'link'
+          ) return;
+          t = t.parentElement;
+        }
+        focusDeck();
+        if (e.clientX < window.innerWidth / 2) go(idx - 1);
+        else go(idx + 1);
+      }, true);
+
+      // Auto-focus body so arrow keys work without an initial click.
+      document.body.setAttribute('tabindex', '-1');
+      document.body.style.outline = 'none';
+      function focusDeck() { try { window.focus(); document.body.focus({ preventScroll: true }); } catch (_) {} }
+      document.addEventListener('mousedown', focusDeck);
+      window.addEventListener('load', focusDeck);
+
+      // Restore last position.
+      try {
+        var saved = parseInt(localStorage.getItem(STORE) || '0', 10);
+        if (!isNaN(saved) && saved >= 0 && saved < slides.length) idx = saved;
+      } catch (_) {}
+
+      window.addEventListener('resize', fit);
+      announceDeckProtocol();
+      fit();
+      paint();
+      focusDeck();
+    })();
+  </script>
+</body>
+</html>

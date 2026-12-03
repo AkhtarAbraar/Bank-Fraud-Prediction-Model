@@ -29,48 +29,9 @@ FPR bulan 3 melampaui 5% untuk semua model, menunjukkan drift temporal. XGBoost 
 
 `customer_age` berpotensi menjadi atribut sensitif. Hasil ini bukan evaluasi fairness dan tidak membuktikan ketiadaan dampak berbeda antar kelompok. Dataset BAF mencatat `-1` sebagai nilai hilang pada enam fitur tertentu; notebook mengubah sentinel tersebut menjadi NaN sebelum preprocessing.
 
-## Glosarium istilah
 
-**Metrik klasifikasi (label positif = fraud)**
+## Jalankan dan operasionalisasi
 
-| Istilah                    | Arti                                                                                                                                             | Rumus                    |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
-| TP (true positive)         | Fraud yang ditandai model.                                                                                                                       | —                        |
-| FP (false positive)        | Non-fraud yang ikut ditandai. Biaya: review manual tambahan.                                                                                     | —                        |
-| TN (true negative)         | Non-fraud yang tidak ditandai.                                                                                                                   | —                        |
-| FN (false negative)        | Fraud yang lolos. Biaya paling mahal.                                                                                                            | —                        |
-| TPR / Recall / Sensitivity | Porsi fraud yang berhasil ditangkap.                                                                                                             | TP / (TP + FN)           |
-| FPR                        | Porsi non-fraud yang salah ditandai.                                                                                                             | FP / (FP + TN)           |
-| TNR / Specificity          | Porsi non-fraud yang benar tidak ditandai.                                                                                                       | TN / (FP + TN) = 1 − FPR |
-| FNR                        | Porsi fraud yang lolos.                                                                                                                          | FN / (TP + FN) = 1 − TPR |
-| Precision                  | Porsi dari yang ditandai yang benar-benar fraud.                                                                                                 | TP / (TP + FP)           |
-| Accuracy                   | Porsi prediksi benar keseluruhan. **Tidak dipakai di sini** karena fraud hanya ~1%, sehingga nilai akurasi tetap tinggi walau semua fraud lolos. | (TP + TN) / total        |
+Install `requirements.txt` lalu jalankan notebook dengan akses jaringan agar KaggleHub mengunduh varian Base. Notebook menyimpan `model.pkl` dan menguji pemuatan ulang; belum ada REST API produksi. Untuk scoring server, kunci versi dependensi dan skema fitur/kategori, muat hanya artefak tepercaya, validasi input, serta kembalikan skor, threshold versi model, dan keputusan review.
 
-**Metrik dan konsep evaluasi**
-
-| Istilah            | Deskripsi                                                                                                                                                           |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ROC curve          | Kurva TPR terhadap FPR di semua nilai threshold.                                                                                                                    |
-| ROC AUC            | Luas di bawah kurva ROC (0,5 = acak, 1,0 = sempurna). Ringkasan kemampuan ranking, tidak bergantung threshold. Dipakai sebagai diagnostik sekunder dan tie-break.   |
-| TPR@FPR5%          | TPR tertinggi yang bisa dicapai pada saat FPR ≤ 5%. Metrik target proyek ini: seberapa banyak fraud tertangkap pada batas false positive yang bisnis masih toleran. |
-| Decision threshold | Nilai ambang probabilitas; skor ≥ threshold berarti ditandai fraud. Dipilih di bulan 2 pada batas FPR 5%, lalu dibekukan.                                           |
-| Confusion matrix   | Tabel 2×2 berisi TP, FP, TN, FN pada threshold tertentu.                                                                                                            |
-
-**Data dan protokol**
-
-| Istilah                                                                          | Deskripsi                                                                                                                     |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| BAF (Bank Account Fraud)                                                         | Dataset pembukaan rekening berlabel fraud; variant `Base` dipakai di proyek ini.                                              |
-| Sentinel `-1`                                                                    | Penanda nilai hilang pada enam fitur tertentu dalam datasheet BAF; diubah menjadi NaN. Nilai negatif di kolom lain tetap sah. |
-| Fit months                                                                       | Bulan 0–1, dipakai untuk melatih kandidat model dan kosakata kategori.                                                        |
-| Tuning month                                                                     | Bulan 2, dipakai memilih hyperparameter, model, dan decision threshold.                                                       |
-| Holdout month                                                                    | Bulan 3, hanya dipakai sekali untuk pelaporan metrik akhir; tidak memengaruhi pilihan apa pun.                                |
-| Drift temporal                                                                   | Pergeseran pola fraud antar bulan, sehingga FPR bulan 3 melampaui 5% walau threshold tidak diubah.                            |
-| Class imbalance                                                                  | Kelas fraud sangat minoritas (~1%).                                                                                           |
-| `class_weight="balanced"` / `scale_pos_weight` / `auto_class_weights="Balanced"` | Pembobotan kelas agar model lebih memperhatikan kelas fraud minoritas.                                                        |
-| Native categorical handling                                                      | Kemampuan LightGBM/XGBoost/CatBoost memproses kolom kategorikal langsung tanpa one-hot encoding.                              |
-| One-hot encoding                                                                 | Mengubah kategori menjadi kolom biner 0/1; dipakai hanya pada baseline Logistic Regression.                                   |
-
-## Jalankan
-
-Letakkan `Base.csv` di `data/Base.csv`, install paket dari `requirements.txt`, lalu jalankan notebook dari atas ke bawah. Notebook melatih dan menyimpan `model.pkl`. Untuk prediksi XGBoost, ubah input kategorikal ke pandas categorical dtype memakai kosakata kategori dan urutan kolom dari training; pola casting ada di sel XGBoost notebook.
+Evaluasi ulang dilakukan setelah label aktual tersedia: ukur TPR@FPR5%, FPR, precision, volume review, dan drift pada cohort temporal berlabel. Pisahkan data pemilihan threshold/retraining dari holdout evaluasi. Jangan klaim TPR/FPR dari data tanpa label atau mengubah threshold berdasarkan holdout.
