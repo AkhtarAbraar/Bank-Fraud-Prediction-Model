@@ -32,6 +32,8 @@ FPR bulan 3 melampaui 5% untuk semua model, menunjukkan drift temporal. XGBoost 
 
 ## Jalankan dan operasionalisasi
 
-Install `requirements.txt` lalu jalankan notebook dengan akses jaringan agar KaggleHub mengunduh varian Base. Notebook menyimpan `model.pkl` dan menguji pemuatan ulang; belum ada REST API produksi. Untuk scoring server, kunci versi dependensi dan skema fitur/kategori, muat hanya artefak tepercaya, validasi input, serta kembalikan skor, threshold versi model, dan keputusan review.
+Install `requirements.txt` lalu jalankan notebook dengan akses jaringan agar KaggleHub mengunduh varian Base. Notebook menyimpan `model.pkl` dan menguji pemuatan ulang.
+
+Layanan produksi: FastAPI `api/app/main.py` (`POST /predict` dengan `x-api-key`, `GET /health`) berjalan di VPS sebagai systemd `fraud-api` di balik nginx. MLflow tracking + Model Registry berjalan di VPS yang sama (systemd `mlflow-server`, SQLite, basic-auth, bind `127.0.0.1:5000`, akses lewat SSH tunnel). Model didaftarkan sebagai `bank-fraud-xgb@champion`; deploy versi baru = `api/pull_champion.py` → `api/export_model.py` (cek paritas) → `systemctl restart fraud-api`. Setup lengkap dan troubleshooting ada di `docs/mlflow-integration-guide.md`.
 
 Evaluasi ulang dilakukan setelah label aktual tersedia: ukur TPR@FPR5%, FPR, precision, volume review, dan drift pada cohort temporal berlabel. Pisahkan data pemilihan threshold/retraining dari holdout evaluasi. Jangan klaim TPR/FPR dari data tanpa label atau mengubah threshold berdasarkan holdout.

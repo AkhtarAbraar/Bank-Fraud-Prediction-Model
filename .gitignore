@@ -9,3 +9,14 @@ docs/
 Base.csv
 data/
 .env
+
+# MLflow local trial (Task 0)
+.venv-mlflow-local/
+mlruns-local/
+tmp-trial-pull/
+tmp-trial-pull-v*/
+tmp-trial-pull-final/
+tmp-champion-test/
+tmp-public-pull/
+basic_auth.db
+api/models/*.bak
